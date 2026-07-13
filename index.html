@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="ko" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Run to Refresh | 나만의 런닝 스테이션</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        forest: '#166534',
+                        lime: '#A3E635',
+                    },
+                    fontFamily: {
+                        heading: ['"Gmarket Sans"', 'sans-serif'],
+                        body: ['"Pretendard"', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+        @font-face {
+            font-family: 'Gmarket Sans';
+            src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2001@1.1/GmarketSansBold.woff') format('woff');
+            font-weight: 700;
+        }
+        body { font-family: 'Pretendard', sans-serif; transition: background-color 0.3s, color 0.3s; }
+        #particle-canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+    </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 w-full overflow-x-hidden">
+
+    <!-- Background Particle Canvas -->
+    <canvas id="particle-canvas"></canvas>
+
+    <!-- 화면 우측 상단 고정 컨트롤러 (모드 전환 및 스크롤 게이지 통합) -->
+    <div class="fixed top-4 right-4 md:top-6 md:right-6 z-50 flex items-center gap-2 md:gap-3">
+        <!-- 테마 토글 버튼 -->
+        <button id="theme-toggle" class="bg-white/80 dark:bg-gray-800/85 backdrop-blur-md px-3 py-2 md:px-4 md:py-2.5 rounded-full text-xs md:text-sm font-bold transition-all border border-gray-200/50 dark:border-gray-700/50 shadow-lg cursor-pointer flex items-center gap-1.5 hover:scale-105 active:scale-95 text-gray-800 dark:text-gray-100">
+            <span id="theme-icon">🌓 모드 전환</span>
+        </button>
+        
+        <!-- 원형 스크롤 진행률 게이지 (클릭 시 탑 스크롤) -->
+        <div id="scroll-progress-container" class="relative flex items-center justify-center w-10 h-10 md:w-11 md:h-11 rounded-full bg-white/80 dark:bg-gray-800/85 backdrop-blur-md shadow-lg border border-gray-200/50 dark:border-gray-700/50 cursor-pointer group hover:scale-105 active:scale-95 transition-all" onclick="window.scrollTo({top: 0, behavior: 'smooth'})" title="맨 위로 이동">
+            <svg class="w-10 h-10 md:w-11 md:h-11 transform -rotate-90">
+                <!-- Background circle -->
+                <circle cx="20" cy="20" r="16" stroke="currentColor" stroke-width="2.5" fill="transparent" class="text-gray-200 dark:text-gray-700 md:hidden" />
+                <circle cx="22" cy="22" r="17" stroke="currentColor" stroke-width="2.5" fill="transparent" class="text-gray-200 dark:text-gray-700 hidden md:block" />
+                <!-- Progress circle (Mobile R=16 Circumference=100.5, Desktop R=17 Circumference=106.8) -->
+                <circle id="scroll-ring-path-mb" cx="20" cy="20" r="16" stroke="#A3E635" stroke-width="2.5" fill="transparent" stroke-linecap="round" class="text-lime transition-all duration-75 md:hidden" />
+                <circle id="scroll-ring-path-dt" cx="22" cy="22" r="17" stroke="#A3E635" stroke-width="2.5" fill="transparent" stroke-linecap="round" class="text-lime transition-all duration-75 hidden md:block" />
+            </svg>
+            <span id="scroll-percent-text" class="absolute text-[9px] md:text-[10px] font-bold text-gray-700 dark:text-gray-200 group-hover:opacity-0 transition-opacity">0%</span>
+            <span class="absolute text-[10px] md:text-[11px] font-bold text-forest dark:text-lime opacity-0 group-hover:opacity-100 transition-opacity">▲</span>
+        </div>
+    </div>
+
+    <header class="relative h-screen flex flex-col items-center justify-center text-center px-4 bg-forest text-white z-10">
+        <!-- 배경 오버레이 -->
+        <div class="absolute inset-0 bg-black opacity-30 z-0"></div>
+
+        <div class="relative z-10 max-w-3xl px-2">
+            <h1 class="font-heading text-4xl md:text-7xl mb-6 leading-tight">지친 일상 끝,<br class="hidden md:block">빌딩 숲을 벗어나는<br class="hidden md:block">가장 빠른 방법</h1>
+            <p class="text-base md:text-xl mb-10 text-gray-200">오늘 당신의 런닝 스테이션이 준비되었습니다.</p>
+            <a href="#dashboard" class="inline-block bg-lime text-forest px-8 py-4 rounded-full font-bold text-lg hover:scale-105 transition-transform shadow-lg">나만의 코스 시작하기</a>
+    </header>
+
+    <section id="dashboard" class="relative py-16 px-4 md:py-20 md:px-6 max-w-5xl mx-auto z-10">
+        <h2 class="font-heading text-3xl md:text-4xl text-center text-forest dark:text-lime mb-10">오늘의 런닝 스테이션</h2>
+        
+        <div class="grid md:grid-cols-2 gap-4 md:gap-8 mb-8">
+            <!-- 페이스 계산기 (Pace Calculator) -->
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-emerald-100 dark:border-gray-700 flex flex-col justify-between">
+                <div>
+                    <h3 class="font-bold text-lg mb-4 flex items-center gap-2 text-forest dark:text-lime">⏱️ 페이스 계산기</h3>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">목표 거리와 시간을 설정하여 1km당 페이스를 설계하세요.</p>
+                    <div class="grid grid-cols-2 gap-4 mb-4">
+                        <div>
+                            <label class="text-xs text-gray-500 dark:text-gray-400">거리 (km)</label>
+                            <input type="number" id="dist" oninput="calcPace()" placeholder="5" class="w-full mt-1 p-2 bg-gray-50 dark:bg-gray-700 rounded-lg border dark:border-gray-600 text-sm focus:outline-none focus:ring-2 focus:ring-lime">
+                        </div>
+                        <div>
+                            <label class="text-xs text-gray-500 dark:text-gray-400">시간 (분)</label>
+                            <input type="number" id="mins" oninput="calcPace()" placeholder="30" class="w-full mt-1 p-2 bg-gray-50 dark:bg-gray-700 rounded-lg border dark:border-gray-600 text-sm focus:outline-none focus:ring-2 focus:ring-lime">
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-forest/5 dark:bg-gray-900 p-4 rounded-xl text-center border dark:border-gray-700">
+                    <p class="text-xs text-gray-500 dark:text-gray-400">예상 페이스</p>
+                    <p id="pace-result" class="text-2xl font-bold text-forest dark:text-lime mt-1">0:00 <span class="text-sm font-normal">min/km</span></p>
+                </div>
+            </div>
+
+            <!-- 라이브 피드 -->
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-emerald-100 dark:border-gray-700 flex flex-col justify-between">
+                <div>
+                    <h3 class="font-bold text-lg mb-4 flex items-center gap-2 text-forest dark:text-lime">🌐 러닝 커뮤니티</h3>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">현재 빌딩 숲을 로그아웃하여 자연 속을 달리는 러너들의 실시간 현황입니다.</p>
+                </div>
+                <div class="space-y-4">
+                    <div class="bg-forest/5 dark:bg-gray-900 p-4 rounded-xl border dark:border-gray-700 flex justify-between items-center">
+                        <span class="text-sm text-gray-600 dark:text-gray-300">현재 함께 달리는 러너</span>
+                        <p id="live-count" class="text-2xl font-bold text-forest dark:text-lime">124명</p>
+                    </div>
+                    <div class="border-t border-gray-100 dark:border-gray-700 pt-4">
+                        <p class="text-xs text-gray-500 dark:text-gray-400 mb-1">실시간 응원</p>
+                        <p id="live-msg" class="text-sm font-medium italic text-forest dark:text-lime transition-opacity duration-500">"오늘 하루도 고생했어요! 숲을 느껴보세요!"</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid md:grid-cols-2 gap-4 md:gap-8 mb-8">
+            <!-- 근처 날씨 반영 -->
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-emerald-100 dark:border-gray-700">
+                <h3 class="font-bold text-lg mb-4 flex items-center gap-2 text-forest dark:text-lime">🌤️ 내 주변 실시간 러닝 날씨</h3>
+                <div class="flex items-center justify-between bg-forest/5 dark:bg-gray-900 p-4 rounded-xl border dark:border-gray-700">
+                    <div class="flex items-center gap-3">
+                        <span class="text-4xl" id="weather-icon">🏃‍♂️</span>
+                        <div>
+                            <p class="text-sm font-semibold" id="weather-city">서울시 중구</p>
+                            <p class="text-xs text-gray-500 dark:text-gray-400" id="weather-desc">러닝하기 쾌적한 온도</p>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-2xl font-bold text-forest dark:text-lime" id="weather-temp">18°C</p>
+                        <p class="text-xs text-gray-500 dark:text-gray-400" id="weather-humidity">습도 45%</p>
+                    </div>
+                </div>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-4 text-center">💡 "자연 바람을 맞으며 뇌를 비우기 아주 좋은 날씨입니다!"</p>
+            </div>
+
+            <!-- 러닝 코스 추천 -->
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-emerald-100 dark:border-gray-700">
+                <h3 class="font-bold text-lg mb-2 text-forest dark:text-lime">⛰️ 목적별 추천 코스</h3>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">현재 나의 체력 상태에 최적화된 자연 러닝 트랙을 확인해 보세요.</p>
+                <div class="flex gap-2 mb-4">
+                    <button onclick="selectCourse('easy')" id="btn-easy" class="flex-1 py-2 text-xs font-semibold rounded-lg bg-lime text-forest transition-colors">초급 (힐링)</button>
+                    <button onclick="selectCourse('hard')" id="btn-hard" class="flex-1 py-2 text-xs font-semibold rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 transition-colors">숙련 (도전)</button>
+                </div>
+                <div id="course-content" class="bg-forest/5 dark:bg-gray-900 p-4 rounded-xl border dark:border-gray-700 text-sm">
+                    <p class="font-bold text-forest dark:text-lime mb-1" id="course-title">한강시민공원 잔디길 코스</p>
+                    <p class="text-xs text-gray-600 dark:text-gray-400 mb-2" id="course-info">거리: 3.5km | 난이도: 하 | 소요시간: 약 20분</p>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 leading-relaxed" id="course-desc">"초록빛 강바람과 수평선을 보며 가볍게 스트레스를 해소하는 직장인 맞춤 힐링 코스입니다."</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid md:grid-cols-2 gap-4 md:gap-8 mb-8">
+            <!-- GPS 러닝 아트 가이드 -->
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-emerald-100 dark:border-gray-700 flex flex-col justify-between">
+                <div>
+                    <h3 class="font-bold text-lg mb-2 text-forest dark:text-lime">🎨 GPS 러닝 아트 가이드</h3>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">요즘 트렌드! GPS 드로잉으로 지도 위에 달린 발자국으로 작품을 만들어 보세요.</p>
+                    
+                    <div class="flex gap-2 mb-4 text-xs font-semibold">
+                        <button onclick="selectArt('dog')" id="btn-art-dog" class="flex-1 py-1.5 rounded-md bg-lime text-forest">댕댕런 코스</button>
+                        <button onclick="selectArt('heart')" id="btn-art-heart" class="flex-1 py-1.5 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">하트런 코스</button>
+                    </div>
+                </div>
+
+                <div class="bg-gray-100 dark:bg-gray-900 p-4 rounded-xl flex items-center justify-center relative min-h-[140px] border dark:border-gray-700">
+                    <!-- 댕댕런 아트 트랙 SVG -->
+                    <div id="art-dog" class="w-full flex flex-col items-center">
+                        <svg class="w-24 h-24 text-forest dark:text-lime" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="3">
+                            <path d="M20,40 Q25,30 35,35 Q40,40 50,40 Q60,35 65,25 Q70,20 75,30 Q80,45 70,60 Q65,65 50,75 Q35,65 30,60 Z" stroke-dasharray="3" class="animate-[dash_5s_linear_infinite]" />
+                            <circle cx="35" cy="45" r="3" fill="currentColor"/>
+                            <circle cx="65" cy="45" r="3" fill="currentColor"/>
+                            <path d="M45,55 Q50,58 55,55" stroke="currentColor" stroke-width="2"/>
+                        </svg>
+                        <p class="text-[11px] font-bold text-gray-600 dark:text-gray-300 mt-2">🐶 귀여운 강아지 모양을 그리는 '댕댕런' (약 4.2km)</p>
+                    </div>
+
+                    <!-- 하트런 아트 트랙 SVG -->
+                    <div id="art-heart" class="w-full flex flex-col items-center hidden">
+                        <svg class="w-24 h-24 text-red-500" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="3">
+                            <path d="M12,35 C12,15 48,15 50,38 C52,15 88,15 88,35 C88,65 50,85 50,85 C50,85 12,65 12,35 Z" stroke-dasharray="3" />
+                        </svg>
+                        <p class="text-[11px] font-bold text-gray-600 dark:text-gray-300 mt-2">❤️ 러닝 고백의 정석 '하트런' (약 3.8km)</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 큐레이션 플레이리스트 -->
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-emerald-100 dark:border-gray-700 flex flex-col justify-between">
+                <div>
+                    <h3 class="font-bold text-lg mb-2 text-forest dark:text-lime">🎧 러닝 시너지 플레이리스트</h3>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">빌딩 숲 로그아웃에 낭만을 더해줄 감각적인 선곡들입니다.</p>
+                    
+                    <div class="flex gap-2 mb-4 text-xs font-semibold">
+                        <button onclick="selectMusic('kpop')" id="btn-music-kpop" class="flex-1 py-1.5 rounded-md bg-lime text-forest">K-Pop 에너제틱</button>
+                        <button onclick="selectMusic('pop')" id="btn-music-pop" class="flex-1 py-1.5 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">팝송 트렌디</button>
+                    </div>
+                </div>
+
+                <!-- 플레이리스트 본문 -->
+                <div class="bg-forest/5 dark:bg-gray-900 p-3 rounded-xl border dark:border-gray-700 space-y-2 text-xs">
+                    <div id="music-kpop" class="space-y-2">
+                        <div class="flex justify-between items-center bg-white/50 dark:bg-gray-800 p-2 rounded-lg hover:bg-lime/20 cursor-pointer">
+                            <span>🎵 1. Dynamite - BTS (114 BPM)</span>
+                            <span class="text-[10px] text-gray-400">🔥 파워 러닝</span>
+                        </div>
+                        <div class="flex justify-between items-center bg-white/50 dark:bg-gray-800 p-2 rounded-lg hover:bg-lime/20 cursor-pointer">
+                            <span>🎵 2. After LIKE - IVE (125 BPM)</span>
+                            <span class="text-[10px] text-gray-400">⚡ 속도업</span>
+                        </div>
+                        <div class="flex justify-between items-center bg-white/50 dark:bg-gray-800 p-2 rounded-lg hover:bg-lime/20 cursor-pointer">
+                            <span>🎵 3. 밤양갱 - 비비 (105 BPM)</span>
+                            <span class="text-[10px] text-gray-400">🍃 리프레시</span>
+                        </div>
+                    </div>
+                    <div id="music-pop" class="space-y-2 hidden">
+                        <div class="flex justify-between items-center bg-white/50 dark:bg-gray-800 p-2 rounded-lg hover:bg-lime/20 cursor-pointer">
+                            <span>🎵 1. Blinding Lights - The Weeknd (171 BPM)</span>
+                            <span class="text-[10px] text-gray-400">⚡ 페이스업</span>
+                        </div>
+                        <div class="flex justify-between items-center bg-white/50 dark:bg-gray-800 p-2 rounded-lg hover:bg-lime/20 cursor-pointer">
+                            <span>🎵 2. Stay - The Kid LAROI & Justin Bieber</span>
+                            <span class="text-[10px] text-gray-400">🔥 리드미컬</span>
+                        </div>
+                        <div class="flex justify-between items-center bg-white/50 dark:bg-gray-800 p-2 rounded-lg hover:bg-lime/20 cursor-pointer">
+                            <span>🎵 3. Shape of You - Ed Sheeran (96 BPM)</span>
+                            <span class="text-[10px] text-gray-400">🚶 워밍업</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 마라톤 대회 일정 정보 -->
+        <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-emerald-100 dark:border-gray-700">
+            <h3 class="font-bold text-lg mb-2 text-forest dark:text-lime">🏅 하반기 주요 마라톤 대회 안내</h3>
+            <p class="text-xs text-gray-500 dark:text-gray-400 mb-6">달려온 땀방울의 결실을 맺을 마라톤에 도전해 보세요.</p>
+            <div class="grid md:grid-cols-3 gap-4">
+                <div class="p-4 bg-gray-50 dark:bg-gray-900 rounded-xl border dark:border-gray-700 flex flex-col justify-between">
+                    <div>
+                        <span class="px-2 py-1 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 rounded text-[10px] font-bold">마감 임박</span>
+                        <h4 class="font-bold text-sm mt-2">2026 서울 레이스</h4>
+                        <p class="text-[11px] text-gray-500 mt-1">일시: 2026. 10. 15<br>종목: 10km, Half</p>
+                    </div>
+                    <a href="https://www.seoul-race.co.kr/73" target="_blank" rel="noopener noreferrer" class="w-full mt-4 py-1.5 bg-forest text-white text-center text-xs font-bold rounded-lg hover:bg-forest/90">접수하기</a>
+                </div>
+                <div class="p-4 bg-gray-50 dark:bg-gray-900 rounded-xl border dark:border-gray-700 flex flex-col justify-between">
+                    <div>
+                        <span class="px-2 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 rounded text-[10px] font-bold">접수 대기</span>
+                        <h4 class="font-bold text-sm mt-2">2026 춘천 마라톤</h4>
+                        <p class="text-[11px] text-gray-500 mt-1">일시: 2026. 10. 29<br>종목: 10km, 풀코스</p>
+                    </div>
+                    <a href="https://www.chuncheonmarathon.com/" target="_blank" rel="noopener noreferrer" class="w-full mt-4 py-1.5 bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-center text-xs font-bold rounded-lg pointer-events-none">오픈 대기</a>
+                </div>
+                <div class="p-4 bg-gray-50 dark:bg-gray-900 rounded-xl border dark:border-gray-700 flex flex-col justify-between">
+                    <div>
+                        <span class="px-2 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded text-[10px] font-bold">인기 대회</span>
+                        <h4 class="font-bold text-sm mt-2">JTBC 서울 마라톤</h4>
+                        <p class="text-[11px] text-gray-500 mt-1">일시: 2026. 11. 05<br>종목: 10km, 풀코스</p>
+                    </div>
+                    <a href="https://marathon.jtbc.com/" target="_blank" rel="noopener noreferrer" class="w-full mt-4 py-1.5 bg-forest text-white text-center text-xs font-bold rounded-lg hover:bg-forest/90">접수하기</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="py-16 bg-emerald-50/50 dark:bg-gray-800/30 border-y border-emerald-100 dark:border-gray-800">
+        <div class="max-w-5xl mx-auto px-4">
+            <h2 class="font-heading text-2xl md:text-3xl text-center text-forest dark:text-lime mb-2">러닝 아카데미</h2>
+            <p class="text-xs md:text-sm text-gray-500 dark:text-gray-400 text-center mb-10">지속 가능하고 안전한 러닝을 위해 꼭 알아야 할 기초 상식</p>
+            
+            <div class="grid md:grid-cols-3 gap-6">
+                <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-emerald-50 dark:border-gray-700">
+                    <span class="text-3xl">👟</span>
+                    <h3 class="font-bold text-base mt-4 mb-2">러닝화 선택법</h3>
+                    <p class="text-xs text-gray-600 dark:text-gray-400 leading-relaxed">디자인보다 아치(Arch) 형태와 쿠셔닝을 고려하세요. 저녁 시간대에 양말을 신고 직접 착용해보는 것이 좋습니다.</p>
+                </div>
+                <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-emerald-50 dark:border-gray-700">
+                    <span class="text-3xl">🫁</span>
+                    <h3 class="font-bold text-base mt-4 mb-2">올바른 호흡법</h3>
+                    <p class="text-xs text-gray-600 dark:text-gray-400 leading-relaxed">'씁씁-후후' 호흡 주기를 기억하세요. 입과 코를 함께 사용하여 체내 산소 공급을 최대화하는 습관이 중요합니다.</p>
+                </div>
+                <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-emerald-50 dark:border-gray-700">
+                    <span class="text-3xl">💧</span>
+                    <h3 class="font-bold text-base mt-4 mb-2">수분 섭취 가이드</h3>
+                    <p class="text-xs text-gray-600 dark:text-gray-400 leading-relaxed">러닝 시작 2시간 전에 500ml 정도를 천천히 마시고, 30분 이상의 러닝 중에는 매 15분마다 소량씩 목을 축이세요.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 주간 러닝 목표 달성 통계 -->
+    <section class="py-16 max-w-5xl mx-auto px-4">
+        <div class="bg-gradient-to-br from-forest to-emerald-800 rounded-3xl p-6 md:p-10 text-white shadow-xl relative overflow-hidden">
+            <div class="relative z-10">
+                <h3 class="font-heading text-xl md:text-2xl mb-2 text-lime">나의 주간 런닝 마일스톤</h3>
+                <p class="text-xs md:text-sm text-emerald-100/80 mb-8">목표 거리를 달성할수록 일상의 활력 온도가 올라갑니다.</p>
+                
+                <div class="grid grid-cols-3 gap-4 text-center mb-6">
+                    <div>
+                        <p class="text-2xl md:text-4xl font-bold text-lime">15.5 <span class="text-xs md:text-base font-normal text-white">km</span></p>
+                        <p class="text-[10px] md:text-xs text-emerald-200 mt-1">주간 누적 거리</p>
+                    </div>
+                    <div>
+                        <p class="text-2xl md:text-4xl font-bold text-lime">134 <span class="text-xs md:text-base font-normal text-white">분</span></p>
+                        <p class="text-[10px] md:text-xs text-emerald-200 mt-1">누적 러닝 시간</p>
+                    </div>
+                    <div>
+                        <p class="text-2xl md:text-4xl font-bold text-lime">980 <span class="text-xs md:text-base font-normal text-white">kcal</span></p>
+                        <p class="text-[10px] md:text-xs text-emerald-200 mt-1">소모 칼로리</p>
+                    </div>
+                </div>
+                
+                <div class="w-full bg-emerald-950/50 rounded-full h-3 overflow-hidden">
+                    <div class="bg-lime h-full w-[78%] rounded-full"></div>
+                </div>
+                <div class="flex justify-between text-[11px] text-emerald-200 mt-2">
+                    <span>목표 20km 중 78% 완료</span>
+                    <span>남은 거리: 4.5km</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 뉴스레터 구독 섹션 -->
+    <section class="py-12 bg-white dark:bg-gray-800 text-center px-4 border-t border-gray-100 dark:border-gray-700">
+        <div class="max-w-md mx-auto">
+            <h3 class="font-bold text-lg text-forest dark:text-lime mb-2">🌱 주간 빌딩 숲 탈출 레터 구독</h3>
+            <p class="text-xs text-gray-500 dark:text-gray-400 mb-6">매주 금요일, 자연과 가까워지는 최고의 로컬 러닝 코스와 팁을 무료로 보내드려요.</p>
+            <div class="flex gap-2">
+                <input type="email" placeholder="이메일 주소를 입력해 주세요" class="flex-1 px-4 py-2 bg-gray-50 dark:bg-gray-900 border dark:border-gray-700 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-lime">
+                <button class="bg-forest text-white px-4 py-2 rounded-lg text-xs font-bold hover:bg-forest/90 whitespace-nowrap">구독하기</button>
+            </div>
+        </div>
+    </section>
+
+    <footer class="bg-gray-900 text-gray-400 text-xs py-10 px-4 border-t border-gray-800">
+        <div class="max-w-5xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+            <div>
+                <p class="font-bold text-gray-200 text-sm">Run to Refresh</p>
+                <p class="mt-1">바쁜 도심 속에서 온전한 나를 마주하는 공간</p>
+            </div>
+            <div class="flex gap-6">
+                <a href="#" class="hover:text-white">이용약관</a>
+                <a href="#" class="hover:text-white">개인정보처리방침</a>
+                <a href="#" class="hover:text-white">문의하기</a>
+            </div>
+        </div>
+        <p class="text-center mt-8 text-[10px] text-gray-600">&copy; 2026 Run to Refresh. All rights reserved.</p>
+    </footer>
+
+    <script>
+        // 1. 테마 로드 및 다크모드 동적 제어
+        const themeToggleBtn = document.getElementById('theme-toggle');
+        
+        function applyTheme(isDark) {
+            if (isDark) {
+                document.documentElement.classList.add('dark');
+                localStorage.setItem('theme', 'dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+                localStorage.setItem('theme', 'light');
+            }
+        }
+
+        const savedTheme = localStorage.getItem('theme');
+        const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        applyTheme(savedTheme === 'dark' || (!savedTheme && systemDark));
+
+        themeToggleBtn.addEventListener('click', () => {
+            const isDark = document.documentElement.classList.contains('dark');
+            applyTheme(!isDark);
+        });
+
+        // 2. 파티클 로직 (성능 및 테마 최적화)
+        const canvas = document.getElementById('particle-canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+
+        function createParticles() {
+            particles = [];
+            for(let i = 0; i < 60; i++) {
+                particles.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    vx: (Math.random() - 0.5) * 0.3,
+                    vy: (Math.random() - 0.5) * 0.3,
+                    size: Math.random() * 2 + 1
+                });
+            }
+        }
+
+        function drawParticles() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const isDark = document.documentElement.classList.contains('dark');
+            ctx.fillStyle = isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(22, 101, 52, 0.2)';
+            
+            particles.forEach(p => {
+                p.x += p.vx;
+                p.y += p.vy;
+                if(p.x < 0 || p.x > canvas.width) p.vx *= -1;
+                if(p.y < 0 || p.y > canvas.height) p.vy *= -1;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            requestAnimationFrame(drawParticles);
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+        createParticles();
+        drawParticles();
+
+        // 3. 실시간 스크롤 진행률 게이지 스크립트
+        const scrollRingMb = document.getElementById('scroll-ring-path-mb');
+        const scrollRingDt = document.getElementById('scroll-ring-path-dt');
+        const scrollText = document.getElementById('scroll-percent-text');
+        
+        const circMb = 2 * Math.PI * 16; // 100.53
+        const circDt = 2 * Math.PI * 17; // 106.81
+
+        if (scrollRingMb) {
+            scrollRingMb.style.strokeDasharray = `${circMb} ${circMb}`;
+            scrollRingMb.style.strokeDashoffset = circMb;
+        }
+        if (scrollRingDt) {
+            scrollRingDt.style.strokeDasharray = `${circDt} ${circDt}`;
+            scrollRingDt.style.strokeDashoffset = circDt;
+        }
+
+        function updateScrollProgress() {
+            const scrollTop = window.scrollY || document.documentElement.scrollTop;
+            const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+            const scrollPercent = docHeight > 0 ? (scrollTop / docHeight) : 0;
+            
+            if (scrollRingMb) {
+                const offsetMb = circMb - (scrollPercent * circMb);
+                scrollRingMb.style.strokeDashoffset = offsetMb;
+            }
+            if (scrollRingDt) {
+                const offsetDt = circDt - (scrollPercent * circDt);
+                scrollRingDt.style.strokeDashoffset = offsetDt;
+            }
+            if (scrollText) {
+                scrollText.textContent = `${Math.round(scrollPercent * 100)}%`;
+            }
+        }
+
+        window.addEventListener('scroll', updateScrollProgress);
+        window.addEventListener('resize', updateScrollProgress);
+        updateScrollProgress();
+
+        // 4. 페이스 계산기 로직
+        function calcPace() {
+            const dist = parseFloat(document.getElementById('dist').value);
+            const mins = parseFloat(document.getElementById('mins').value);
+            const display = document.getElementById('pace-result');
+            if(dist > 0 && mins > 0) {
+                const pace = mins / dist;
+                const m = Math.floor(pace);
+                const s = Math.round((pace - m) * 60);
+                display.innerHTML = `${m}:${s.toString().padStart(2, '0')} <span class="text-sm font-normal">min/km</span>`;
+            } else {
+                display.innerHTML = `0:00 <span class="text-sm font-normal">min/km</span>`;
+            }
+        }
+
+        // 5. 추천 코스 탭 제어
+        const courses = {
+            easy: {
+                title: "한강시민공원 잔디길 코스",
+                info: "거리: 3.5km | 난이도: 하 | 소요시간: 약 20분",
+                desc: "초록빛 강바람과 수평선을 보며 가볍게 스트레스를 해소하는 직장인 맞춤 힐링 코스입니다."
+            },
+            hard: {
+                title: "남산 북측순환로 트랙 코스",
+                info: "거리: 7.2km | 난이도: 상 | 소요시간: 약 45분",
+                desc: "풍부한 녹음 속 오르막길과 내리막길이 어우러져 한계 극복 및 심폐기능 향상에 효과적입니다."
+            }
+        };
+
+        function selectCourse(level) {
+            document.getElementById('course-title').innerText = courses[level].title;
+            document.getElementById('course-info').innerText = courses[level].info;
+            document.getElementById('course-desc').innerText = courses[level].desc;
+
+            const btnEasy = document.getElementById('btn-easy');
+            const btnHard = document.getElementById('btn-hard');
+
+            if(level === 'easy') {
+                btnEasy.className = "flex-1 py-2 text-xs font-semibold rounded-lg bg-lime text-forest transition-colors";
+                btnHard.className = "flex-1 py-2 text-xs font-semibold rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 transition-colors";
+            } else {
+                btnHard.className = "flex-1 py-2 text-xs font-semibold rounded-lg bg-lime text-forest transition-colors";
+                btnEasy.className = "flex-1 py-2 text-xs font-semibold rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 transition-colors";
+            }
+        }
+
+        // 6. GPS 러닝 아트 제어
+        function selectArt(type) {
+            const btnDog = document.getElementById('btn-art-dog');
+            const btnHeart = document.getElementById('btn-art-heart');
+            const artDog = document.getElementById('art-dog');
+            const artHeart = document.getElementById('art-heart');
+
+            if (type === 'dog') {
+                btnDog.className = "flex-1 py-1.5 rounded-md bg-lime text-forest";
+                btnHeart.className = "flex-1 py-1.5 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300";
+                artDog.classList.remove('hidden');
+                artHeart.classList.add('hidden');
+            } else {
+                btnHeart.className = "flex-1 py-1.5 rounded-md bg-lime text-forest";
+                btnDog.className = "flex-1 py-1.5 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300";
+                artHeart.classList.remove('hidden');
+                artDog.classList.add('hidden');
+            }
+        }
+
+        // 7. 플레이리스트 제어
+        function selectMusic(genre) {
+            const btnKpop = document.getElementById('btn-music-kpop');
+            const btnPop = document.getElementById('btn-music-pop');
+            const musicKpop = document.getElementById('music-kpop');
+            const musicPop = document.getElementById('music-pop');
+
+            if (genre === 'kpop') {
+                btnKpop.className = "flex-1 py-1.5 rounded-md bg-lime text-forest";
+                btnPop.className = "flex-1 py-1.5 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300";
+                musicKpop.classList.remove('hidden');
+                musicPop.classList.add('hidden');
+            } else {
+                btnPop.className = "flex-1 py-1.5 rounded-md bg-lime text-forest";
+                btnKpop.className = "flex-1 py-1.5 rounded-md bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300";
+                musicPop.classList.remove('hidden');
+                musicKpop.classList.add('hidden');
+            }
+        }
+
+        // 8. 라이브 피드 실시간 업데이트 시뮬레이션
+        const messages = [
+            "오늘 하루도 고생했어요!",
+            "지금 누군가도 달리고 있어요!",
+            "완벽함보다 완주가 중요해요.",
+            "바람 소리에 잠시 일상을 얹어 보내요."
+        ];
+        setInterval(() => {
+            const msgEl = document.getElementById('live-msg');
+            msgEl.style.opacity = 0;
+            setTimeout(() => {
+                msgEl.textContent = `"${messages[Math.floor(Math.random() * messages.length)]}"`;
+                msgEl.style.opacity = 1;
+            }, 500);
+            document.getElementById('live-count').textContent = (Math.floor(Math.random() * 50) + 100) + '명';
+        }, 5000);
+
+    </script>
+</body>
+</html>
